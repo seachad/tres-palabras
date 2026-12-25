@@ -2,8 +2,8 @@
 
 Juego de grupo para jugar en persona con un solo móvil que se pasa de mano en mano.
 
-1. Alguien **crea la partida** en su móvil (el anfitrión).
-2. Cada persona entra desde su móvil con el **código** (o el enlace), elige **grupo A o B** y escribe **tres palabras**. Nadie más las ve.
+1. El anfitrión elige las **palabras por persona** y **crea la partida** en su móvil. Son **3 por defecto**; se puede elegir de **1 a 30** para aportar más palabras cuando hay pocos jugadores.
+2. Cada persona entra desde su móvil con el **código** (o el enlace), elige **grupo A o B** y escribe **la cantidad de palabras elegida**. Nadie más las ve.
 3. El anfitrión pulsa **Empezar**. A partir de ahí se juega solo con su móvil, que va pasando de jugador en jugador.
 
 Hay **tres rondas** con las mismas palabras:
@@ -17,10 +17,13 @@ Hay **tres rondas** con las mismas palabras:
 - Cada turno dura lo que marque el anfitrión (**1 minuto** por defecto, de 15 s a 5 min).
 - Quien presenta pulsa **¡Acertada!** cuando su grupo adivina la palabra y sale la siguiente. **No se puede pasar palabra**; hay un botón para deshacer un toque por error.
 - Al acabarse el tiempo, la palabra que estaba en juego vuelve al montón y el móvil pasa al otro grupo. Los presentadores rotan dentro de cada grupo.
-- Las palabras salen en orden aleatorio y no se repiten dentro de una ronda. La ronda termina cuando se han adivinado todas.
+- Las palabras salen en orden aleatorio. Cuando se aciertan todas y todavía queda tiempo, se mezclan de nuevo y se pueden repetir durante el resto del turno. Se vuelven a mezclar cada vez que se agotan.
+- Cada acierto suma un punto, aunque la palabra se repita. La ronda termina al agotarse el tiempo del turno en el que se han acertado todas las palabras.
 - Gana el grupo con más palabras adivinadas en las tres rondas.
 
 Hacen falta al menos **dos jugadores por grupo**. Quien no tenga móvil puede apuntarse desde el del anfitrión («Añadir jugador en este móvil»).
+
+La cantidad de palabras se fija al crear la sesión y se conserva al jugar otra partida con las mismas palabras. Las sesiones y partidas guardadas antes de este ajuste siguen usando 3 palabras por persona.
 
 ## Cómo está hecho
 
