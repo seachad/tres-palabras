@@ -1,4 +1,5 @@
 // Validación y forma de los datos de una sesión. Sin dependencias de Cloudflare, para poder probarlo con node.
+import { PALABRAS_POR_DEFECTO, MAX_PALABRAS_POR_JUGADOR, cantidadPalabrasValida } from '../web/configuracion.js';
 
 export const MAX_JUGADORES = 40;
 export const MAX_NOMBRE = 30;
@@ -22,8 +23,20 @@ export function duracionValida(d) {
   return Number.isInteger(n) && n >= 15 && n <= 300 ? n : null;
 }
 
-// Devuelve { datos } o { error } a partir de lo que manda un jugador al unirse o editar.
-export function validarJugador(entrada, { parcial = false } = {}) {
+/**
+ * Valida los datos al unirse o editar, con la cantidad de palabras de la sesión.
+ * Generado por ChatGPT. Owner: Seachad - (FGV).
+ * @param {object} entrada Nombre, grupo y palabras enviados por el jugador.
+ * @param {object} opciones Reglas de validación de la sesión.
+ * @param {boolean} opciones.parcial Permite omitir campos al editar.
+ * @param {number} opciones.palabrasPorJugador Número de palabras exigido; 3 por defecto.
+ * @returns {object} Datos limpios, o un mensaje de error.
+ * @example
+>>> validarJugador({ nombre: 'Ana', grupo: 'A', palabras: ['sol', 'luna', 'mar'] });
+ */
+export function validarJugador(entrada, { parcial = false, palabrasPorJugador = PALABRAS_POR_DEFECTO } = {}) {
+  const cantidad = cantidadPalabrasValida(palabrasPorJugador);
+  if (cantidad === null) return { error: `El número de palabras por jugador debe ser un entero de 1 a ${MAX_PALABRAS_POR_JUGADOR}.` };
   const datos = {};
   if (!parcial || entrada.nombre !== undefined) {
     const nombre = limpiar(entrada.nombre, MAX_NOMBRE);
@@ -35,22 +48,32 @@ export function validarJugador(entrada, { parcial = false } = {}) {
     datos.grupo = entrada.grupo;
   }
   if (!parcial || entrada.palabras !== undefined) {
-    if (!Array.isArray(entrada.palabras) || entrada.palabras.length !== 3) return { error: 'Hacen falta exactamente tres palabras.' };
+    if (!Array.isArray(entrada.palabras) || entrada.palabras.length !== cantidad) {
+      return { error: `Debes escribir exactamente ${cantidad} ${cantidad === 1 ? 'palabra' : 'palabras'}.` };
+    }
     const palabras = entrada.palabras.map(p => limpiar(p, MAX_PALABRA));
-    if (palabras.some(p => !p)) return { error: 'Rellena las tres palabras.' };
-    const repetidas = new Set(palabras.map(p => p.toLocaleLowerCase('es'))).size !== 3;
-    if (repetidas) return { error: 'Las tres palabras tienen que ser distintas.' };
+    if (palabras.some(p => !p)) return { error: cantidad === 1 ? 'Rellena la palabra.' : `Rellena las ${cantidad} palabras.` };
+    const repetidas = new Set(palabras.map(p => p.toLocaleLowerCase('es'))).size !== cantidad;
+    if (repetidas) return { error: 'Las palabras tienen que ser distintas.' };
     datos.palabras = palabras;
   }
   return { datos };
 }
 
-// Lo que ve cualquiera que consulta la sesión: nunca las palabras ni los tokens.
+/**
+ * Expone los datos públicos y los ajustes sin enseñar palabras ni tokens.
+ * Generado por ChatGPT. Owner: Seachad - (FGV).
+ * @param {object} sesion Sesión almacenada, también de versiones anteriores.
+ * @returns {object} Vista pública con 3 palabras por jugador si falta ese ajuste.
+ * @example
+>>> vistaPublica(sesionGuardada);
+ */
 export function vistaPublica(sesion) {
   return {
     codigo: sesion.codigo,
     estado: sesion.estado,
     duracion: sesion.duracion,
+    palabrasPorJugador: sesion.palabrasPorJugador ?? PALABRAS_POR_DEFECTO,
     jugadores: sesion.jugadores.map(({ id, nombre, grupo }) => ({ id, nombre, grupo })),
   };
 }

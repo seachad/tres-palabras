@@ -1,4 +1,5 @@
 import * as J from './juego.js';
+import { PALABRAS_POR_DEFECTO, MAX_PALABRAS_POR_JUGADOR, cantidadPalabrasValida } from './configuracion.js';
 
 const app = document.getElementById('app');
 const API = '/api/sesiones';
@@ -33,14 +34,28 @@ function pintar(html) { pararReloj(); app.innerHTML = html; window.scrollTo(0, 0
 document.getElementById('btn-ayuda').onclick = () => document.getElementById('dlg-ayuda').showModal();
 
 // ---------- inicio ----------
-function inicio(error = '') {
+/**
+ * Muestra el inicio y permite elegir las palabras por persona antes de crear.
+ * Generado por ChatGPT. Owner: Seachad - (FGV).
+ * @param {string} error Mensaje de error que se muestra, si lo hay.
+ * @param {number} palabrasPorJugador Cantidad inicial del selector; 3 por defecto.
+ * @returns {void}
+ * @example
+>>> inicio();
+ */
+function inicio(error = '', palabrasPorJugador = PALABRAS_POR_DEFECTO) {
   pararSondeo();
   const partida = leer(CLAVE_PARTIDA);
   pintar(`
     <div class="logo">🎲</div>
     <h1>Tres palabras</h1>
-    <p class="suave">Cada uno aporta tres palabras. En tres rondas hay que adivinarlas: explicándolas, con una sola palabra y con mímica.</p>
+    <p class="suave">Cada persona aporta palabras. En tres rondas hay que adivinarlas: explicándolas, con una sola palabra y con mímica.</p>
     ${partida && partida.fase !== 'fin' ? `<p><button class="btn ancho" id="seguir">Seguir la partida en curso</button></p>` : ''}
+    <div class="campos">
+      <label for="palabras-por-jugador">Palabras por persona</label>
+      <input type="number" id="palabras-por-jugador" min="1" max="${MAX_PALABRAS_POR_JUGADOR}" step="1" value="${esc(palabrasPorJugador)}" inputmode="numeric" required aria-describedby="ayuda-palabras">
+      <span class="suave pequeno" id="ayuda-palabras">3 por defecto. Si sois pocos, podéis elegir más. De 1 a ${MAX_PALABRAS_POR_JUGADOR}.</span>
+    </div>
     <button class="redondo" id="crear">Crear<br>partida</button>
     <p><b>¿Te han pasado un código?</b></p>
     <div class="fila">
@@ -61,19 +76,45 @@ function inicio(error = '') {
   $('#codigo').onkeydown = e => { if (e.key === 'Enter') ir(); };
 }
 
+/**
+ * Crea la sesión con la cantidad de palabras elegida y abre la sala.
+ * Generado por ChatGPT. Owner: Seachad - (FGV).
+ * No recibe parámetros; lee el selector de la pantalla de inicio.
+ * @returns {Promise<void>} Finaliza al crear la sesión o mostrar el error.
+ * @example
+>>> await crear();
+ */
 async function crear() {
+  const entrada = $('#palabras-por-jugador');
+  if (!entrada.reportValidity()) return;
+  const palabrasPorJugador = cantidadPalabrasValida(entrada.value);
+  if (palabrasPorJugador === null) return inicio(`Elige entre 1 y ${MAX_PALABRAS_POR_JUGADOR} palabras por persona.`);
   $('#crear').disabled = true;
   try {
-    const s = await api('', { method: 'POST', body: { duracion: 60 } });
+    const s = await api('', { method: 'POST', body: { duracion: 60, palabrasPorJugador } });
     guardar('tp-anfitrion-' + s.codigo, s.tokenAnfitrion);
     history.pushState(null, '', '?s=' + s.codigo);
     sala(s.codigo);
-  } catch (e) { inicio(e.message); }
+  } catch (e) { inicio(e.message, palabrasPorJugador); }
 }
 
 // ---------- formulario de jugador (se usa para unirse y para añadir a alguien desde el móvil del anfitrión) ----------
-function formJugador({ titulo, boton, valores = {}, alEnviar, alCancelar }) {
-  const v = { nombre: '', grupo: '', palabras: ['', '', ''], ...valores };
+/**
+ * Muestra los datos del jugador con tantos campos como exige la sesión.
+ * Generado por ChatGPT. Owner: Seachad - (FGV).
+ * @param {object} opciones Configuración del formulario.
+ * @param {string} opciones.titulo Título que se muestra.
+ * @param {string} opciones.boton Texto del botón de envío.
+ * @param {object} opciones.valores Datos del jugador que se edita, si existen.
+ * @param {number} opciones.palabrasPorJugador Cantidad de palabras de la sesión.
+ * @param {Function} opciones.alEnviar Acción que recibe los datos completados.
+ * @param {Function} opciones.alCancelar Acción opcional al cancelar.
+ * @returns {void}
+ * @example
+>>> formJugador({ titulo: 'Únete', boton: 'Enviar', palabrasPorJugador: 5, alEnviar });
+ */
+function formJugador({ titulo, boton, valores = {}, palabrasPorJugador = PALABRAS_POR_DEFECTO, alEnviar, alCancelar }) {
+  const v = { nombre: '', grupo: '', palabras: Array(palabrasPorJugador).fill(''), ...valores };
   pintar(`
     <h2>${esc(titulo)}</h2>
     <form id="f" class="campos" autocomplete="off">
@@ -84,8 +125,8 @@ function formJugador({ titulo, boton, valores = {}, alEnviar, alCancelar }) {
         <button type="button" class="grupo-btn A" data-g="A" aria-pressed="${v.grupo === 'A'}">Grupo A</button>
         <button type="button" class="grupo-btn B" data-g="B" aria-pressed="${v.grupo === 'B'}">Grupo B</button>
       </div>
-      <label>Tus tres palabras <span class="suave pequeno">(nadie más las ve)</span></label>
-      ${[0, 1, 2].map(i => `<input type="text" class="pal" maxlength="40" placeholder="Palabra ${i + 1}" value="${esc(v.palabras[i])}">`).join('')}
+      <label>${palabrasPorJugador === 1 ? 'Tu palabra' : `Tus ${palabrasPorJugador} palabras`} <span class="suave pequeno">(nadie más las ve)</span></label>
+      ${Array.from({ length: palabrasPorJugador }, (_, i) => `<input type="text" class="pal" maxlength="40" placeholder="Palabra ${i + 1}" aria-label="Palabra ${i + 1}" value="${esc(v.palabras[i])}" required>`).join('')}
       <p class="error" id="err"></p>
       <button class="btn ancho" type="submit">${esc(boton)}</button>
     </form>
@@ -120,6 +161,7 @@ async function unirse(codigo) {
   formJugador({
     titulo: 'Únete a la partida ' + codigo,
     boton: 'Enviar mis palabras',
+    palabrasPorJugador: s.palabrasPorJugador ?? PALABRAS_POR_DEFECTO,
     alEnviar: async datos => {
       const r = await api('/' + codigo + '/jugadores', { method: 'POST', body: datos });
       guardar(clave, { id: r.id, token: r.token });
@@ -150,6 +192,7 @@ function espera(codigo) {
       pararSondeo();
       formJugador({
         titulo: 'Cambia tus datos', boton: 'Guardar', valores: s.yo,
+        palabrasPorJugador: s.palabrasPorJugador ?? PALABRAS_POR_DEFECTO,
         alEnviar: async d => { await api('/' + codigo + '/jugadores/' + yo.id, { method: 'PATCH', token: yo.token, body: d }); espera(codigo); },
         alCancelar: () => espera(codigo),
       });
@@ -188,10 +231,12 @@ function sala(codigo) {
     if (firma === ultimo) return;
     ultimo = firma;
     const faltan = J.GRUPOS.filter(g => s.jugadores.filter(j => j.grupo === g).length < 2);
+    const palabrasPorJugador = s.palabrasPorJugador ?? PALABRAS_POR_DEFECTO;
     pintar(`
       <h2>Tu partida</h2>
       <p class="suave">Que cada uno entre en esta web con el código, o compárteles el enlace:</p>
       <div class="codigo">${esc(codigo)}</div>
+      <p class="suave pequeno">${palabrasPorJugador} ${palabrasPorJugador === 1 ? 'palabra' : 'palabras'} por persona</p>
       <div class="fila">
         <button class="btn sec" id="compartir">Compartir enlace</button>
         <button class="btn sec" id="copiar">Copiar</button>
@@ -204,7 +249,7 @@ function sala(codigo) {
         <b>${s.duracion} s</b>
         <button class="btn sec" id="mas" aria-label="Más tiempo">+</button>
       </div>
-      <p class="suave pequeno">${faltan.length ? `Hacen falta al menos 2 jugadores en ${faltan.map(g => 'el grupo ' + g).join(' y ')}.` : `${s.jugadores.length} jugadores · ${s.jugadores.length * 3} palabras`}</p>
+      <p class="suave pequeno">${faltan.length ? `Hacen falta al menos 2 jugadores en ${faltan.map(g => 'el grupo ' + g).join(' y ')}.` : `${s.jugadores.length} jugadores · ${s.jugadores.length * palabrasPorJugador} palabras`}</p>
       <button class="redondo" id="empezar" ${faltan.length ? 'disabled' : ''}>Empezar</button>
       <p class="error" id="err"></p>
     `);
@@ -225,7 +270,7 @@ function sala(codigo) {
     $('#anadir').onclick = () => {
       pararSondeo();
       formJugador({
-        titulo: 'Añadir jugador', boton: 'Añadir',
+        titulo: 'Añadir jugador', boton: 'Añadir', palabrasPorJugador,
         alEnviar: async d => { await api('/' + codigo + '/jugadores', { method: 'POST', body: d }); sala(codigo); },
         alCancelar: () => sala(codigo),
       });
@@ -243,7 +288,7 @@ async function empezar(codigo, token) {
   try {
     const s = await api('/' + codigo + '/iniciar', { method: 'POST', token });
     pararSondeo();
-    const partida = J.nuevaPartida({ jugadores: s.jugadores, duracion: s.duracion });
+    const partida = J.nuevaPartida({ jugadores: s.jugadores, duracion: s.duracion, palabrasPorJugador: s.palabrasPorJugador ?? PALABRAS_POR_DEFECTO });
     partida.codigo = codigo;
     guardar(CLAVE_PARTIDA, partida);
     jugar();
@@ -274,6 +319,14 @@ function marcador(p) {
   return `<div class="marcador"><span class="chip A">A</span><b>${t.A}</b><span>–</span><b>${t.B}</b><span class="chip B">B</span></div>`;
 }
 
+/**
+ * Muestra la partida guardada y conecta los controles de su fase actual.
+ * Generado por ChatGPT. Owner: Seachad - (FGV).
+ * No recibe parámetros; obtiene la partida de localStorage.
+ * @returns {void}
+ * @example
+>>> jugar();
+ */
 function jugar() {
   pararSondeo();
   const p = leer(CLAVE_PARTIDA);
@@ -305,6 +358,7 @@ function jugar() {
 
   if (p.fase === 'jugando') {
     mantenerPantalla(true);
+    const repitiendo = p.turno.recargas?.length > 0;
     const total = p.duracion * 1000;
     const circ = 2 * Math.PI * 42;
     pintar(`
@@ -315,7 +369,8 @@ function jugar() {
         <span id="seg"></span>
       </div>
       <div class="palabra" id="palabra">${esc(J.textoPalabra(p, p.turno.actual))}</div>
-      <p class="suave pequeno">Acertadas: <b id="n">${p.turno.aciertos.length}</b> · Quedan ${p.mazo.length + 1}</p>
+      <p class="suave pequeno">Acertadas: <b id="n">${p.turno.aciertos.length}</b> · Quedan ${p.mazo.length + 1}${repitiendo ? ' en esta vuelta' : ''}</p>
+      ${repitiendo ? '<p class="suave pequeno">Las palabras se repiten hasta que termine el tiempo.</p>' : ''}
       <button class="redondo ok" id="acierto">¡Acertada!</button>
       <button class="enlace" id="deshacer" ${p.turno.aciertos.length ? '' : 'disabled'}>Deshacer la última</button>
     `);
@@ -343,7 +398,7 @@ function jugar() {
     const quien = p.jugadores.find(j => j.id === t.jugador);
     pintar(`
       <div class="logo">${p.rondaTerminada ? '🎉' : '⏰'}</div>
-      <h2>${p.rondaTerminada ? '¡No quedan palabras!' : '¡Tiempo!'}</h2>
+      <h2>${p.rondaTerminada ? '¡Fin de la ronda!' : '¡Tiempo!'}</h2>
       <p>${esc(quien.nombre)} (<span class="chip ${t.grupo}">grupo ${t.grupo}</span>) ha conseguido <b>${t.aciertos.length}</b> ${t.aciertos.length === 1 ? 'palabra' : 'palabras'}:</p>
       <ul class="lista-aciertos">${t.aciertos.map(id => `<li>${esc(J.textoPalabra(p, id))}</li>`).join('') || '<li class="suave">Ninguna</li>'}</ul>
       ${marcador(p)}
@@ -383,6 +438,7 @@ function jugar() {
     const nueva = J.nuevaPartida({
       jugadores: p.jugadores.map(j => ({ ...j, palabras: p.palabras.filter(w => w.autor === j.id).map(w => w.texto) })),
       duracion: p.duracion,
+      palabrasPorJugador: p.palabrasPorJugador ?? PALABRAS_POR_DEFECTO,
     });
     nueva.codigo = p.codigo;
     guardar(CLAVE_PARTIDA, nueva);

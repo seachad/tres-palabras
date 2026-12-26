@@ -1,6 +1,7 @@
-// API de «Tres palabras»: crea sesiones y recoge las tres palabras de cada jugador.
+// API de «Tres palabras»: crea sesiones y recoge las palabras de cada jugador.
 // La web (carpeta web/) la sirve el mismo Worker como ficheros estáticos; el juego corre en el móvil del anfitrión.
 import { nuevoCodigo, codigoValido, validarJugador, vistaPublica, duracionValida, MAX_JUGADORES } from './logica.js';
+import { PALABRAS_POR_DEFECTO, MAX_PALABRAS_POR_JUGADOR, cantidadPalabrasValida } from '../web/configuracion.js';
 
 const CADUCIDAD_MS = 24 * 60 * 60 * 1000;
 
@@ -15,6 +16,15 @@ const leer = async req => {
 };
 
 export default {
+  /**
+   * Sirve la web o dirige una petición de la API a su sesión.
+   * Generado por ChatGPT. Owner: Seachad - (FGV).
+   * @param {Request} req Petición HTTP recibida por el Worker.
+   * @param {object} env Recursos de Cloudflare: archivos web y sesiones.
+   * @returns {Promise<Response>} Respuesta de la web o de la sesión.
+   * @example
+>>> await worker.fetch(new Request('https://juego/api/sesiones', { method: 'POST' }), env);
+   */
   async fetch(req, env) {
     const url = new URL(req.url);
     const partes = url.pathname.split('/').filter(Boolean); // api, sesiones, CODIGO, ...
@@ -28,7 +38,7 @@ export default {
         const codigo = nuevoCodigo();
         const r = await sesion(env, codigo).fetch('https://sesion/crear', {
           method: 'POST',
-          body: JSON.stringify({ codigo, duracion: cuerpo.duracion }),
+          body: JSON.stringify({ codigo, duracion: cuerpo.duracion, palabrasPorJugador: cuerpo.palabrasPorJugador }),
         });
         if (r.status !== 409) return r;
       }
@@ -49,6 +59,14 @@ export default {
 
 const sesion = (env, codigo) => env.SESIONES.get(env.SESIONES.idFromName(codigo));
 
+/**
+ * Conserva los ajustes y los jugadores de una sesión durante 24 horas.
+ * Generado por ChatGPT. Owner: Seachad - (FGV).
+ * @param {object} state Estado de Cloudflare con almacenamiento persistente.
+ * @example
+>>> const partida = new Sesion(state);
+>>> await partida.fetch(new Request('https://sesion/'));
+ */
 export class Sesion {
   constructor(state) {
     this.state = state;
@@ -66,6 +84,14 @@ export class Sesion {
     await this.state.storage.deleteAll();
   }
 
+  /**
+   * Procesa una petición de la sesión y valida su cantidad de palabras.
+   * Generado por ChatGPT. Owner: Seachad - (FGV).
+   * @param {Request} req Petición con ruta, datos y token de autorización.
+   * @returns {Promise<Response>} Resultado JSON de la operación solicitada.
+   * @example
+>>> await partida.fetch(new Request('https://sesion/'));
+   */
   async fetch(req) {
     const url = new URL(req.url);
     const ruta = url.pathname;
@@ -74,11 +100,14 @@ export class Sesion {
 
     if (ruta === '/crear' && req.method === 'POST') {
       if (s) return json({ error: 'Ya existe.' }, 409);
-      const { codigo, duracion } = await leer(req);
+      const { codigo, duracion, palabrasPorJugador = PALABRAS_POR_DEFECTO } = await leer(req);
+      const cantidad = cantidadPalabrasValida(palabrasPorJugador);
+      if (cantidad === null) return json({ error: `El número de palabras por jugador debe ser un entero de 1 a ${MAX_PALABRAS_POR_JUGADOR}.` }, 400);
       const nueva = {
         codigo,
         estado: 'abierta',
         duracion: duracionValida(duracion) ?? 60,
+        palabrasPorJugador: cantidad,
         anfitrion: crypto.randomUUID(),
         jugadores: [],
         creada: Date.now(),
@@ -102,7 +131,7 @@ export class Sesion {
     if (ruta === '/jugadores' && req.method === 'POST') {
       if (s.estado !== 'abierta') return json({ error: 'La partida ya ha empezado.' }, 409);
       if (s.jugadores.length >= MAX_JUGADORES) return json({ error: 'La sesión está llena.' }, 409);
-      const { datos, error } = validarJugador(await leer(req));
+      const { datos, error } = validarJugador(await leer(req), { palabrasPorJugador: s.palabrasPorJugador ?? PALABRAS_POR_DEFECTO });
       if (error) return json({ error }, 400);
       const jugador = { id: crypto.randomUUID().slice(0, 8), token: crypto.randomUUID(), ...datos };
       s.jugadores.push(jugador);
@@ -125,7 +154,7 @@ export class Sesion {
         const entrada = await leer(req);
         // El anfitrión solo cambia el grupo de los demás; las palabras son de cada jugador.
         if (esAnfitrion && j.token !== token) for (const k of ['nombre', 'palabras']) delete entrada[k];
-        const { datos, error } = validarJugador(entrada, { parcial: true });
+        const { datos, error } = validarJugador(entrada, { parcial: true, palabrasPorJugador: s.palabrasPorJugador ?? PALABRAS_POR_DEFECTO });
         if (error) return json({ error }, 400);
         Object.assign(j, datos);
         await this.guardar(s);
