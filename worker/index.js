@@ -15,6 +15,20 @@ const leer = async req => {
   try { return await req.json(); } catch { return {}; }
 };
 
+/**
+ * Calcula cuántos jugadores más hay en A que en B.
+ * Generado por ChatGPT. Owner: Seachad - (FGV).
+ * @param {Array<{grupo: string}>} jugadores Personas inscritas en la sala.
+ * @returns {number} Diferencia con signo, cero en caso de empate.
+ * @example
+>>> diferenciaGrupos([{ grupo: 'A' }, { grupo: 'B' }]);
+ */
+function diferenciaGrupos(jugadores) {
+  let saldo = 0;
+  for (const jugador of jugadores) saldo += jugador.grupo === 'A' ? 1 : -1;
+  return saldo;
+}
+
 export default {
   /**
    * Sirve la web o dirige una petición de la API a su sesión.
@@ -96,11 +110,13 @@ export class Sesion {
     const url = new URL(req.url);
     const ruta = url.pathname;
     const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+    // Leer el cuerpo antes del estado evita intercalar altas mientras llegan los datos.
+    const cuerpo = ['POST', 'PATCH'].includes(req.method) ? (await leer(req) ?? {}) : {};
     const s = await this.cargar();
 
     if (ruta === '/crear' && req.method === 'POST') {
       if (s) return json({ error: 'Ya existe.' }, 409);
-      const { codigo, duracion, palabrasPorJugador = PALABRAS_POR_DEFECTO } = await leer(req);
+      const { codigo, duracion, palabrasPorJugador = PALABRAS_POR_DEFECTO } = cuerpo;
       const cantidad = cantidadPalabrasValida(palabrasPorJugador);
       if (cantidad === null) return json({ error: `El número de palabras por jugador debe ser un entero de 1 a ${MAX_PALABRAS_POR_JUGADOR}.` }, 400);
       const nueva = {
@@ -131,7 +147,9 @@ export class Sesion {
     if (ruta === '/jugadores' && req.method === 'POST') {
       if (s.estado !== 'abierta') return json({ error: 'La partida ya ha empezado.' }, 409);
       if (s.jugadores.length >= MAX_JUGADORES) return json({ error: 'La sesión está llena.' }, 409);
-      const { datos, error } = validarJugador(await leer(req), { palabrasPorJugador: s.palabrasPorJugador ?? PALABRAS_POR_DEFECTO });
+      const saldo = diferenciaGrupos(s.jugadores);
+      const grupo = saldo === 0 ? (Math.random() < 0.5 ? 'A' : 'B') : (saldo < 0 ? 'A' : 'B');
+      const { datos, error } = validarJugador({ ...cuerpo, grupo }, { palabrasPorJugador: s.palabrasPorJugador ?? PALABRAS_POR_DEFECTO });
       if (error) return json({ error }, 400);
       const jugador = { id: crypto.randomUUID().slice(0, 8), token: crypto.randomUUID(), ...datos };
       s.jugadores.push(jugador);
@@ -147,11 +165,19 @@ export class Sesion {
       if (s.estado !== 'abierta') return json({ error: 'La partida ya ha empezado.' }, 409);
       if (req.method === 'DELETE') {
         s.jugadores = s.jugadores.filter(x => x !== j);
+        let saldo = diferenciaGrupos(s.jugadores);
+        while (Math.abs(saldo) > 1) {
+          const mayor = saldo > 0 ? 'A' : 'B';
+          const ultimo = s.jugadores.findLast(x => x.grupo === mayor);
+          ultimo.grupo = mayor === 'A' ? 'B' : 'A';
+          saldo = diferenciaGrupos(s.jugadores);
+        }
         await this.guardar(s);
         return json(vistaPublica(s));
       }
       if (req.method === 'PATCH') {
-        const entrada = await leer(req);
+        const entrada = { ...cuerpo };
+        if (!esAnfitrion) delete entrada.grupo;
         // El anfitrión solo cambia el grupo de los demás; las palabras son de cada jugador.
         if (esAnfitrion && j.token !== token) for (const k of ['nombre', 'palabras']) delete entrada[k];
         const { datos, error } = validarJugador(entrada, { parcial: true, palabrasPorJugador: s.palabrasPorJugador ?? PALABRAS_POR_DEFECTO });
@@ -164,7 +190,7 @@ export class Sesion {
 
     if (ruta === '/ajustes' && req.method === 'PATCH') {
       if (!esAnfitrion) return json({ error: 'Solo el anfitrión cambia los ajustes.' }, 403);
-      const d = duracionValida((await leer(req)).duracion);
+      const d = duracionValida(cuerpo.duracion);
       if (d === null) return json({ error: 'La duración va de 15 a 300 segundos.' }, 400);
       s.duracion = d;
       await this.guardar(s);

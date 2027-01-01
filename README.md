@@ -3,7 +3,7 @@
 Juego de grupo para jugar en persona con un solo móvil que se pasa de mano en mano.
 
 1. El anfitrión elige las **palabras por persona** y **crea la partida** en su móvil. Son **3 por defecto**; se puede elegir de **1 a 30** para aportar más palabras cuando hay pocos jugadores.
-2. Cada persona entra desde su móvil con el **código** (o el enlace), elige **grupo A o B** y escribe **la cantidad de palabras elegida**. Nadie más las ve.
+2. Cada persona entra desde su móvil con el **código** (o el enlace), escribe su nombre y aporta **la cantidad de palabras elegida**. Nadie más las ve. El juego asigna el grupo con menos jugadores y sortea los empates. Si alguien sale, se equilibran los grupos. El anfitrión puede hacer ajustes manuales.
 3. El anfitrión pulsa **Empezar**. A partir de ahí se juega solo con su móvil, que va pasando de jugador en jugador.
 
 Hay **tres rondas** con las mismas palabras:

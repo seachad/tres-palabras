@@ -71,13 +71,6 @@ input[type=text]:focus, input[type=number]:focus { border-color: var(--rosa); }
 .campos { display: grid; gap: 10px; margin: 12px 0; text-align: left; }
 label { font-weight: 600; font-size: .95rem; }
 
-.grupos { display: flex; gap: 10px; }
-.grupo-btn {
-  flex: 1; padding: 14px; border-radius: var(--radio); border: 2px solid transparent;
-  background: var(--campo); font-weight: 700;
-}
-.grupo-btn[aria-pressed=true].A { background: var(--a); color: #fff; }
-.grupo-btn[aria-pressed=true].B { background: var(--b); color: #fff; }
 
 .codigo { font-size: 2.6rem; font-weight: 800; letter-spacing: .25em; color: var(--titulo); margin: .2rem 0; }
 .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; text-align: left; margin: 1rem 0; }

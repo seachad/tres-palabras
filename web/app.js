@@ -54,7 +54,7 @@ function inicio(error = '', palabrasPorJugador = PALABRAS_POR_DEFECTO) {
     <div class="campos">
       <label for="palabras-por-jugador">Palabras por persona</label>
       <input type="number" id="palabras-por-jugador" min="1" max="${MAX_PALABRAS_POR_JUGADOR}" step="1" value="${esc(palabrasPorJugador)}" inputmode="numeric" required aria-describedby="ayuda-palabras">
-      <span class="suave pequeno" id="ayuda-palabras">3 por defecto. Si sois pocos, podéis elegir más. De 1 a ${MAX_PALABRAS_POR_JUGADOR}.</span>
+      <span class="suave pequeno" id="ayuda-palabras">De 1 a ${MAX_PALABRAS_POR_JUGADOR}. Con 4 personas y 5 palabras por persona, jugaréis con 20 palabras.</span>
     </div>
     <button class="redondo" id="crear">Crear<br>partida</button>
     <p><b>¿Te han pasado un código?</b></p>
@@ -114,17 +114,13 @@ async function crear() {
 >>> formJugador({ titulo: 'Únete', boton: 'Enviar', palabrasPorJugador: 5, alEnviar });
  */
 function formJugador({ titulo, boton, valores = {}, palabrasPorJugador = PALABRAS_POR_DEFECTO, alEnviar, alCancelar }) {
-  const v = { nombre: '', grupo: '', palabras: Array(palabrasPorJugador).fill(''), ...valores };
+  const v = { nombre: '', palabras: Array(palabrasPorJugador).fill(''), ...valores };
   pintar(`
     <h2>${esc(titulo)}</h2>
     <form id="f" class="campos" autocomplete="off">
       <label for="nombre">Nombre</label>
       <input type="text" id="nombre" maxlength="30" value="${esc(v.nombre)}" required>
-      <label>Grupo</label>
-      <div class="grupos">
-        <button type="button" class="grupo-btn A" data-g="A" aria-pressed="${v.grupo === 'A'}">Grupo A</button>
-        <button type="button" class="grupo-btn B" data-g="B" aria-pressed="${v.grupo === 'B'}">Grupo B</button>
-      </div>
+      <p class="suave pequeno">El juego reparte a los jugadores automáticamente entre los grupos A y B.</p>
       <label>${palabrasPorJugador === 1 ? 'Tu palabra' : `Tus ${palabrasPorJugador} palabras`} <span class="suave pequeno">(nadie más las ve)</span></label>
       ${Array.from({ length: palabrasPorJugador }, (_, i) => `<input type="text" class="pal" maxlength="40" placeholder="Palabra ${i + 1}" aria-label="Palabra ${i + 1}" value="${esc(v.palabras[i])}" required>`).join('')}
       <p class="error" id="err"></p>
@@ -132,16 +128,10 @@ function formJugador({ titulo, boton, valores = {}, palabrasPorJugador = PALABRA
     </form>
     ${alCancelar ? '<button class="enlace" id="cancelar">Cancelar</button>' : ''}
   `);
-  let grupo = v.grupo;
-  app.querySelectorAll('.grupo-btn').forEach(b => b.onclick = () => {
-    grupo = b.dataset.g;
-    app.querySelectorAll('.grupo-btn').forEach(x => x.setAttribute('aria-pressed', x === b));
-  });
   $('#cancelar')?.addEventListener('click', alCancelar);
   $('#f').onsubmit = async e => {
     e.preventDefault();
-    const datos = { nombre: $('#nombre').value, grupo, palabras: [...app.querySelectorAll('.pal')].map(i => i.value) };
-    if (!grupo) return ($('#err').textContent = 'Elige el grupo A o el B.');
+    const datos = { nombre: $('#nombre').value, palabras: [...app.querySelectorAll('.pal')].map(i => i.value) };
     $('#f button[type=submit]').disabled = true;
     try { await alEnviar(datos); }
     catch (err) { $('#err').textContent = err.message; $('#f button[type=submit]').disabled = false; }

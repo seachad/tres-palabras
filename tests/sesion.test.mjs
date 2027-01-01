@@ -177,3 +177,35 @@ test('las sesiones antiguas siguen exigiendo tres palabras', async () => {
     method: 'POST', body: { ...entrada, palabras: [...entrada.palabras, 'tren', 'casa'] },
   })).status, 400);
 });
+
+test('reparte sin elegir grupo, protege la asignación y equilibra las bajas', async () => {
+  const { partida } = prepararSesion();
+  const sala = await (await pedir(partida, '/crear', {
+    method: 'POST', body: { codigo: 'ABCDE', palabrasPorJugador: 1 },
+  })).json();
+  const inscritos = [];
+  for (const nombre of ['Ana', 'Paz', 'Leo', 'Max', 'Eva']) {
+    const body = { nombre, palabras: ['sol'] };
+    if (inscritos.length === 1) body.grupo = inscritos[0].jugadores[0].grupo;
+    const alta = await pedir(partida, '/jugadores', { method: 'POST', body });
+    assert.equal(alta.status, 201);
+    const jugador = await alta.json();
+    inscritos.push(jugador);
+    const a = jugador.jugadores.filter(j => j.grupo === 'A').length;
+    assert.equal(Math.abs(2 * a - inscritos.length), inscritos.length % 2);
+  }
+  const primero = inscritos[0];
+  const grupo = primero.jugadores[0].grupo;
+  const cambio = await pedir(partida, '/jugadores/' + primero.id, {
+    method: 'PATCH', token: primero.token, body: { nombre: 'Inés', grupo: grupo === 'A' ? 'B' : 'A' },
+  });
+  const editado = (await cambio.json()).jugadores[0];
+  assert.equal(editado.nombre, 'Inés');
+  assert.equal(editado.grupo, grupo);
+  const lista = inscritos[4].jugadores;
+  const baja = lista.find(j => j.grupo !== lista[4].grupo);
+  const salida = await pedir(partida, '/jugadores/' + baja.id, { method: 'DELETE', token: sala.tokenAnfitrion });
+  const restantes = (await salida.json()).jugadores;
+  assert.equal(restantes.length, 4);
+  assert.equal(restantes.filter(j => j.grupo === 'A').length, 2);
+});
