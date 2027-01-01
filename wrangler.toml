@@ -7,8 +7,12 @@ routes = [
   { pattern = "palabras.pecomac.com", custom_domain = true },
 ]
 
+[build]
+command = "node scripts/publicar.mjs"
+watch_dir = ["web", "scripts"]
+
 [assets]
-directory = "./web"
+directory = "./dist"
 binding = "ASSETS"
 
 [[durable_objects.bindings]]
