@@ -54,7 +54,7 @@ function inicio(error = '', palabrasPorJugador = PALABRAS_POR_DEFECTO) {
     <div class="campos">
       <label for="palabras-por-jugador">Palabras por persona</label>
       <input type="number" id="palabras-por-jugador" min="1" max="${MAX_PALABRAS_POR_JUGADOR}" step="1" value="${esc(palabrasPorJugador)}" inputmode="numeric" required aria-describedby="ayuda-palabras">
-      <span class="suave pequeno" id="ayuda-palabras">3 por defecto. Si sois pocos, podéis elegir más. De 1 a ${MAX_PALABRAS_POR_JUGADOR}.</span>
+      <span class="suave pequeno" id="ayuda-palabras">De 1 a ${MAX_PALABRAS_POR_JUGADOR}. Con 4 personas y 5 palabras por persona, jugaréis con 20 palabras.</span>
     </div>
     <button class="redondo" id="crear">Crear<br>partida</button>
     <p><b>¿Te han pasado un código?</b></p>
@@ -114,17 +114,13 @@ async function crear() {
 >>> formJugador({ titulo: 'Únete', boton: 'Enviar', palabrasPorJugador: 5, alEnviar });
  */
 function formJugador({ titulo, boton, valores = {}, palabrasPorJugador = PALABRAS_POR_DEFECTO, alEnviar, alCancelar }) {
-  const v = { nombre: '', grupo: '', palabras: Array(palabrasPorJugador).fill(''), ...valores };
+  const v = { nombre: '', palabras: Array(palabrasPorJugador).fill(''), ...valores };
   pintar(`
     <h2>${esc(titulo)}</h2>
     <form id="f" class="campos" autocomplete="off">
       <label for="nombre">Nombre</label>
       <input type="text" id="nombre" maxlength="30" value="${esc(v.nombre)}" required>
-      <label>Grupo</label>
-      <div class="grupos">
-        <button type="button" class="grupo-btn A" data-g="A" aria-pressed="${v.grupo === 'A'}">Grupo A</button>
-        <button type="button" class="grupo-btn B" data-g="B" aria-pressed="${v.grupo === 'B'}">Grupo B</button>
-      </div>
+      <p class="suave pequeno">El juego reparte a los jugadores automáticamente entre los grupos A y B.</p>
       <label>${palabrasPorJugador === 1 ? 'Tu palabra' : `Tus ${palabrasPorJugador} palabras`} <span class="suave pequeno">(nadie más las ve)</span></label>
       ${Array.from({ length: palabrasPorJugador }, (_, i) => `<input type="text" class="pal" maxlength="40" placeholder="Palabra ${i + 1}" aria-label="Palabra ${i + 1}" value="${esc(v.palabras[i])}" required>`).join('')}
       <p class="error" id="err"></p>
@@ -132,16 +128,10 @@ function formJugador({ titulo, boton, valores = {}, palabrasPorJugador = PALABRA
     </form>
     ${alCancelar ? '<button class="enlace" id="cancelar">Cancelar</button>' : ''}
   `);
-  let grupo = v.grupo;
-  app.querySelectorAll('.grupo-btn').forEach(b => b.onclick = () => {
-    grupo = b.dataset.g;
-    app.querySelectorAll('.grupo-btn').forEach(x => x.setAttribute('aria-pressed', x === b));
-  });
   $('#cancelar')?.addEventListener('click', alCancelar);
   $('#f').onsubmit = async e => {
     e.preventDefault();
-    const datos = { nombre: $('#nombre').value, grupo, palabras: [...app.querySelectorAll('.pal')].map(i => i.value) };
-    if (!grupo) return ($('#err').textContent = 'Elige el grupo A o el B.');
+    const datos = { nombre: $('#nombre').value, palabras: [...app.querySelectorAll('.pal')].map(i => i.value) };
     $('#f button[type=submit]').disabled = true;
     try { await alEnviar(datos); }
     catch (err) { $('#err').textContent = err.message; $('#f button[type=submit]').disabled = false; }
@@ -241,6 +231,7 @@ function sala(codigo) {
         <button class="btn sec" id="compartir">Compartir enlace</button>
         <button class="btn sec" id="copiar">Copiar</button>
       </div>
+      <p class="suave pequeno">Pulsa ⇄ junto a un nombre para cambiarlo de equipo antes de empezar.</p>
       ${listaGrupos(s, { anfitrion: true })}
       <button class="btn sec ancho" id="anadir">+ Añadir jugador en este móvil</button>
       <div class="ajuste">
@@ -305,13 +296,52 @@ async function mantenerPantalla(si) {
 }
 
 let audio = null;
-function pitido(frec = 880, ms = 150) {
+/**
+ * Emite una señal breve, opcionalmente ascendente para los aciertos.
+ * Generado por ChatGPT. Owner: Seachad - (FGV).
+ * @param {number} frec Frecuencia inicial en hercios.
+ * @param {number} ms Duración en milisegundos.
+ * @param {number} final Frecuencia final en hercios.
+ * @example
+>>> pitido(1050, 190, 1650);
+ */
+function pitido(frec = 880, ms = 150, final = frec) {
   try {
     audio ??= new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state !== 'running') audio.resume().catch(() => {});
+    const inicio = audio.currentTime, fin = inicio + ms / 1000;
     const o = audio.createOscillator(), g = audio.createGain();
-    o.frequency.value = frec; g.gain.value = 0.15;
-    o.connect(g); g.connect(audio.destination); o.start(); o.stop(audio.currentTime + ms / 1000);
+    o.frequency.setValueAtTime(frec, inicio);
+    o.frequency.setValueAtTime(final, inicio + ms / 2000);
+    g.gain.setValueAtTime(0, inicio);
+    g.gain.linearRampToValueAtTime(0.15, inicio + 0.005);
+    g.gain.setValueAtTime(0.15, fin - 0.03);
+    g.gain.linearRampToValueAtTime(0, fin);
+    o.connect(g); g.connect(audio.destination); o.start(inicio); o.stop(fin);
   } catch {}
+}
+
+/**
+ * Anuncia al siguiente presentador con la síntesis de voz del navegador.
+ * Generado por ChatGPT. Owner: Seachad - (FGV).
+ * @param {string} nombre Nombre del jugador que recibe el móvil.
+ * @example
+>>> anunciarTurno('Lucía');
+ */
+function anunciarTurno(nombre) {
+  try {
+    const voz = window.speechSynthesis;
+    const aviso = new SpeechSynthesisUtterance('Turno de ' + nombre);
+    aviso.lang = 'es-ES';
+    const voces = voz.getVoices();
+    const local = voces.find(v => v.localService && v.lang === 'es-ES')
+      ?? voces.find(v => v.localService && v.lang.startsWith('es'));
+    if (local) aviso.voice = local;
+    voz.cancel();
+    voz.speak(aviso);
+  } catch {
+    // El nombre también se muestra en pantalla si el navegador bloquea el audio.
+  }
 }
 
 function marcador(p) {
@@ -347,12 +377,15 @@ function jugar() {
       <p>Turno del <span class="chip ${p.grupoTurno}">grupo ${p.grupoTurno}</span></p>
       <p>Pasa el móvil a</p>
       <h1>${esc(quien.nombre)}</h1>
+      ${window.speechSynthesis && window.SpeechSynthesisUtterance ? '<button class="enlace" id="repetir-voz">🔊 Repetir nombre</button>' : ''}
       <p class="suave pequeno">Quedan ${p.mazo.length} palabras en esta ronda · ${p.duracion} s</p>
       <button class="redondo" id="ya">¡Ya!</button>
       <button class="enlace" id="menu">Terminar partida</button>
     `);
-    $('#ya').onclick = () => { pitido(660); J.empezarTurno(p, Date.now()); ok(); jugar(); };
-    $('#menu').onclick = salir;
+    anunciarTurno(quien.nombre);
+    $('#repetir-voz')?.addEventListener('click', () => anunciarTurno(quien.nombre));
+    $('#ya').onclick = () => { window.speechSynthesis?.cancel(); pitido(660); J.empezarTurno(p, Date.now()); ok(); jugar(); };
+    $('#menu').onclick = () => { window.speechSynthesis?.cancel(); salir(); };
     return;
   }
 
@@ -374,7 +407,7 @@ function jugar() {
       <button class="redondo ok" id="acierto">¡Acertada!</button>
       <button class="enlace" id="deshacer" ${p.turno.aciertos.length ? '' : 'disabled'}>Deshacer la última</button>
     `);
-    let ultimoSeg = null;
+    let ultimoSeg = p.turno.aciertos.length ? Math.ceil(J.restante(p, Date.now()) / 1000) : null;
     const tic = () => {
       const r = J.restante(p, Date.now());
       const seg = Math.ceil(r / 1000);
@@ -386,8 +419,17 @@ function jugar() {
       if (r <= 0) { J.tiempoAgotado(p); ok(); pitido(330, 600); navigator.vibrate?.(400); jugar(); }
     };
     tic();
+    if (p.fase !== 'jugando') return;
     reloj = setInterval(tic, 200);
-    $('#acierto').onclick = () => { J.acertar(p, Date.now()); ok(); navigator.vibrate?.(30); jugar(); };
+    $('#acierto').onclick = () => {
+      const ahora = Date.now();
+      if (J.restante(p, ahora) <= 0) return tic();
+      J.acertar(p, ahora);
+      pitido(1050, 190, 1650);
+      ok();
+      navigator.vibrate?.(30);
+      jugar();
+    };
     $('#deshacer').onclick = () => { J.deshacer(p); ok(); jugar(); };
     return;
   }

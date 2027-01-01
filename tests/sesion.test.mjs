@@ -145,13 +145,14 @@ test('alta, edición, vista pública e inicio usan la cantidad de la sesión', a
     method: 'PATCH', token: jugador.token, body: { palabras: ['uno', 'dos', 'tres'] },
   });
   assert.equal(incorrecta.status, 400);
+  const destino = jugador.jugadores[0].grupo === 'A' ? 'B' : 'A';
   const nuevas = ['uno', 'dos', 'tres', 'cuatro', 'cinco'];
   assert.equal((await pedir(partida, ruta, { method: 'PATCH', token: jugador.token, body: { palabras: nuevas } })).status, 200);
-  assert.equal((await pedir(partida, ruta, { method: 'PATCH', token: creada.tokenAnfitrion, body: { grupo: 'B' } })).status, 200);
+  assert.equal((await pedir(partida, ruta, { method: 'PATCH', token: creada.tokenAnfitrion, body: { grupo: destino } })).status, 200);
 
   const publica = await (await pedir(partida, '/')).json();
   assert.equal(publica.palabrasPorJugador, 5);
-  assert.deepEqual(publica.jugadores, [{ id: jugador.id, nombre: 'Ana', grupo: 'B' }]);
+  assert.deepEqual(publica.jugadores, [{ id: jugador.id, nombre: 'Ana', grupo: destino }]);
   assert.equal(publica.tokenAnfitrion, undefined);
   assert.equal(publica.yo, undefined);
   const propia = await (await pedir(partida, '/', { token: jugador.token })).json();
@@ -164,6 +165,9 @@ test('alta, edición, vista pública e inicio usan la cantidad de la sesión', a
   const iniciada = await inicio.json();
   assert.equal(iniciada.palabrasPorJugador, 5);
   assert.deepEqual(iniciada.jugadores[0].palabras, nuevas);
+  assert.equal(iniciada.jugadores[0].grupo, destino);
+  const tarde = await pedir(partida, ruta, { method: 'PATCH', token: creada.tokenAnfitrion, body: { grupo: entrada.grupo } });
+  assert.equal(tarde.status, 409);
 });
 
 test('las sesiones antiguas siguen exigiendo tres palabras', async () => {
@@ -176,4 +180,36 @@ test('las sesiones antiguas siguen exigiendo tres palabras', async () => {
   assert.equal((await pedir(partida, '/jugadores', {
     method: 'POST', body: { ...entrada, palabras: [...entrada.palabras, 'tren', 'casa'] },
   })).status, 400);
+});
+
+test('reparte sin elegir grupo, protege la asignación y equilibra las bajas', async () => {
+  const { partida } = prepararSesion();
+  const sala = await (await pedir(partida, '/crear', {
+    method: 'POST', body: { codigo: 'ABCDE', palabrasPorJugador: 1 },
+  })).json();
+  const inscritos = [];
+  for (const nombre of ['Ana', 'Paz', 'Leo', 'Max', 'Eva']) {
+    const body = { nombre, palabras: ['sol'] };
+    if (inscritos.length === 1) body.grupo = inscritos[0].jugadores[0].grupo;
+    const alta = await pedir(partida, '/jugadores', { method: 'POST', body });
+    assert.equal(alta.status, 201);
+    const jugador = await alta.json();
+    inscritos.push(jugador);
+    const a = jugador.jugadores.filter(j => j.grupo === 'A').length;
+    assert.equal(Math.abs(2 * a - inscritos.length), inscritos.length % 2);
+  }
+  const primero = inscritos[0];
+  const grupo = primero.jugadores[0].grupo;
+  const cambio = await pedir(partida, '/jugadores/' + primero.id, {
+    method: 'PATCH', token: primero.token, body: { nombre: 'Inés', grupo: grupo === 'A' ? 'B' : 'A' },
+  });
+  const editado = (await cambio.json()).jugadores[0];
+  assert.equal(editado.nombre, 'Inés');
+  assert.equal(editado.grupo, grupo);
+  const lista = inscritos[4].jugadores;
+  const baja = lista.find(j => j.grupo !== lista[4].grupo);
+  const salida = await pedir(partida, '/jugadores/' + baja.id, { method: 'DELETE', token: sala.tokenAnfitrion });
+  const restantes = (await salida.json()).jugadores;
+  assert.equal(restantes.length, 4);
+  assert.equal(restantes.filter(j => j.grupo === 'A').length, 2);
 });
