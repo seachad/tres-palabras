@@ -124,3 +124,7 @@ dialog { border: none; border-radius: 16px; max-width: 440px; padding: 1.5rem; c
 dialog::backdrop { background: rgba(35, 16, 46, .45); }
 dialog ol { padding-left: 1.2rem; text-align: left; line-height: 1.5; }
 dialog form { text-align: center; margin-top: 1rem; }
+
+.games-navigation { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+#btn-sonido { background: var(--campo); color: var(--titulo); font: 600 14px system-ui; border: 1px solid currentColor; border-radius: 999px; padding: 0 12px; min-height: 44px; }
+#btn-sonido[aria-pressed=false] { color: var(--suave); background: transparent; }

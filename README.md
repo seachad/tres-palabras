@@ -19,6 +19,7 @@ Hay **tres rondas** con las mismas palabras:
 - Al acabarse el tiempo, la palabra que estaba en juego vuelve al montón y el móvil pasa al otro grupo. Los presentadores rotan dentro de cada grupo.
 - Las palabras salen en orden aleatorio. Cuando se aciertan todas y todavía queda tiempo, se mezclan de nuevo y se pueden repetir durante el resto del turno. Se vuelven a mezclar cada vez que se agotan.
 - Cada acierto activa una alarma breve de dos tonos y suma un punto, aunque la palabra se repita. La ronda termina al agotarse el tiempo del turno en el que se han acertado todas las palabras.
+- El botón **Efectos** activa o silencia los sonidos de inicio, palabra nueva, acierto, deshacer, cuenta atrás, fin de turno, fin de ronda y resultado final. La preferencia queda guardada en el dispositivo y la voz de los turnos sigue activa.
 - Gana el grupo con más palabras adivinadas en las tres rondas.
 
 Hacen falta al menos **dos jugadores por grupo**. Quien no tenga móvil puede apuntarse desde el del anfitrión («Añadir jugador en este móvil»).

@@ -276,6 +276,7 @@ function sala(codigo) {
 
 async function empezar(codigo, token) {
   $('#empezar').disabled = true;
+  sonar('inicio');
   try {
     const s = await api('/' + codigo + '/iniciar', { method: 'POST', token });
     pararSondeo();
@@ -296,30 +297,74 @@ async function mantenerPantalla(si) {
 }
 
 let audio = null;
+let efectosActivos = leer('tp-efectos') !== false;
+const controlSonido = document.getElementById('btn-sonido');
+
+// Cada impulso indica retardo y duración en ms, Hz iniciales y finales, volumen y onda.
+const efectos = {
+  inicio: [[0,145,145,570,.14,'triangle'],[110,130,420,870,.10],[210,200,880,1320,.09]],
+  palabra: [[0,75,395,1020,.065],[20,55,250,155,.05,'triangle']],
+  acierto: [[0,115,920,930,.13],[85,190,1390,1410,.13],[85,120,2780,2820,.035]],
+  deshacer: [[0,155,790,245,.09,'triangle']],
+  reloj: [[0,65,880,850,.10]],
+  tiempo: [[0,240,350,185,.15,'triangle'],[235,300,285,120,.15,'triangle']],
+  ronda: [[0,120,180,90,.16],[80,120,240,120,.14],[160,120,320,160,.12],[250,390,490,1460,.12,'triangle']],
+  final: [[0,190,170,690,.15],[130,230,320,1050,.11],[275,290,625,1480,.09],[420,420,980,990,.09],[420,450,1470,1490,.065],[530,380,1960,1970,.045]]
+};
+
 /**
- * Emite una señal breve, opcionalmente ascendente para los aciertos.
+ * Sintetiza un efecto breve con el reloj de audio del navegador.
  * Generado por ChatGPT. Owner: Seachad - (FGV).
- * @param {number} frec Frecuencia inicial en hercios.
- * @param {number} ms Duración en milisegundos.
- * @param {number} final Frecuencia final en hercios.
+ * @param {string} nombre Evento del juego que activa el efecto.
+ * @param {number} espera Retardo inicial en milisegundos para separar dos señales.
  * @example
->>> pitido(1050, 190, 1650);
+>>> sonar('palabra', 150);
  */
-function pitido(frec = 880, ms = 150, final = frec) {
+function sonar(nombre, espera = 0) {
+  if (!efectosActivos) return;
   try {
     audio ??= new (window.AudioContext || window.webkitAudioContext)();
     if (audio.state !== 'running') audio.resume().catch(() => {});
-    const inicio = audio.currentTime, fin = inicio + ms / 1000;
-    const o = audio.createOscillator(), g = audio.createGain();
-    o.frequency.setValueAtTime(frec, inicio);
-    o.frequency.setValueAtTime(final, inicio + ms / 2000);
-    g.gain.setValueAtTime(0, inicio);
-    g.gain.linearRampToValueAtTime(0.15, inicio + 0.005);
-    g.gain.setValueAtTime(0.15, fin - 0.03);
-    g.gain.linearRampToValueAtTime(0, fin);
-    o.connect(g); g.connect(audio.destination); o.start(inicio); o.stop(fin);
-  } catch {}
+    const base = audio.currentTime + espera / 1000;
+    for (const [retardo, ms, desde, hasta, nivel, onda = 'sine'] of efectos[nombre]) {
+      const t = base + retardo / 1000, fin = t + ms / 1000;
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.type = onda;
+      o.frequency.setValueAtTime(desde, t);
+      o.frequency.exponentialRampToValueAtTime(hasta, t + ms * .0008);
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(nivel, t + .005);
+      g.gain.exponentialRampToValueAtTime(.0001, fin);
+      o.connect(g); g.connect(audio.destination);
+      o.start(t); o.stop(fin);
+    }
+  } catch {
+    // El reloj y la puntuación funcionan también sin salida de audio.
+  }
 }
+
+/**
+ * Refleja la preferencia de efectos sin modificar la voz de los turnos.
+ * Generado por ChatGPT. Owner: Seachad - (FGV).
+ * @example
+>>> mostrarSonido();
+ */
+function mostrarSonido() {
+  controlSonido.textContent = efectosActivos ? '🔊 Efectos' : '🔇 Efectos';
+  controlSonido.setAttribute('aria-pressed', String(efectosActivos));
+}
+
+mostrarSonido();
+controlSonido.onclick = () => {
+  efectosActivos = !efectosActivos;
+  guardar('tp-efectos', efectosActivos);
+  mostrarSonido();
+  if (efectosActivos) sonar('palabra');
+  else if (audio) {
+    audio.close().catch(() => {});
+    audio = null;
+  }
+};
 
 /**
  * Anuncia al siguiente presentador con la síntesis de voz del navegador.
@@ -384,7 +429,7 @@ function jugar() {
     `);
     anunciarTurno(quien.nombre);
     $('#repetir-voz')?.addEventListener('click', () => anunciarTurno(quien.nombre));
-    $('#ya').onclick = () => { window.speechSynthesis?.cancel(); pitido(660); J.empezarTurno(p, Date.now()); ok(); jugar(); };
+    $('#ya').onclick = () => { window.speechSynthesis?.cancel(); sonar('palabra'); J.empezarTurno(p, Date.now()); ok(); jugar(); };
     $('#menu').onclick = () => { window.speechSynthesis?.cancel(); salir(); };
     return;
   }
@@ -414,9 +459,9 @@ function jugar() {
       $('#seg').textContent = seg;
       $('#arco').setAttribute('stroke-dashoffset', circ * (1 - r / total));
       $('#reloj').classList.toggle('poco', seg <= 10);
-      if (seg !== ultimoSeg && seg <= 5 && seg > 0) pitido(880, 80);
+      if (seg !== ultimoSeg && seg <= 5 && seg > 0) sonar('reloj');
       ultimoSeg = seg;
-      if (r <= 0) { J.tiempoAgotado(p); ok(); pitido(330, 600); navigator.vibrate?.(400); jugar(); }
+      if (r <= 0) { J.tiempoAgotado(p); ok(); sonar(p.rondaTerminada ? 'ronda' : 'tiempo'); navigator.vibrate?.(400); jugar(); }
     };
     tic();
     if (p.fase !== 'jugando') return;
@@ -425,12 +470,13 @@ function jugar() {
       const ahora = Date.now();
       if (J.restante(p, ahora) <= 0) return tic();
       J.acertar(p, ahora);
-      pitido(1050, 190, 1650);
+      sonar('acierto');
+      sonar('palabra', 175);
       ok();
       navigator.vibrate?.(30);
       jugar();
     };
-    $('#deshacer').onclick = () => { J.deshacer(p); ok(); jugar(); };
+    $('#deshacer').onclick = () => { J.deshacer(p); sonar('deshacer'); ok(); jugar(); };
     return;
   }
 
@@ -446,7 +492,7 @@ function jugar() {
       ${marcador(p)}
       <button class="btn ancho" id="seguir">Continuar</button>
     `);
-    $('#seguir').onclick = () => { J.continuar(p); ok(); jugar(); };
+    $('#seguir').onclick = () => { J.continuar(p); if (p.fase === 'fin') sonar('final'); ok(); jugar(); };
     return;
   }
 
@@ -483,6 +529,7 @@ function jugar() {
       palabrasPorJugador: p.palabrasPorJugador ?? PALABRAS_POR_DEFECTO,
     });
     nueva.codigo = p.codigo;
+    sonar('inicio');
     guardar(CLAVE_PARTIDA, nueva);
     jugar();
   };
