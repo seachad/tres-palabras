@@ -295,12 +295,28 @@ async function mantenerPantalla(si) {
 }
 
 let audio = null;
-function pitido(frec = 880, ms = 150) {
+/**
+ * Emite una señal breve, opcionalmente ascendente para los aciertos.
+ * Generado por ChatGPT. Owner: Seachad - (FGV).
+ * @param {number} frec Frecuencia inicial en hercios.
+ * @param {number} ms Duración en milisegundos.
+ * @param {number} final Frecuencia final en hercios.
+ * @example
+>>> pitido(1050, 190, 1650);
+ */
+function pitido(frec = 880, ms = 150, final = frec) {
   try {
     audio ??= new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state !== 'running') audio.resume().catch(() => {});
+    const inicio = audio.currentTime, fin = inicio + ms / 1000;
     const o = audio.createOscillator(), g = audio.createGain();
-    o.frequency.value = frec; g.gain.value = 0.15;
-    o.connect(g); g.connect(audio.destination); o.start(); o.stop(audio.currentTime + ms / 1000);
+    o.frequency.setValueAtTime(frec, inicio);
+    o.frequency.setValueAtTime(final, inicio + ms / 2000);
+    g.gain.setValueAtTime(0, inicio);
+    g.gain.linearRampToValueAtTime(0.15, inicio + 0.005);
+    g.gain.setValueAtTime(0.15, fin - 0.03);
+    g.gain.linearRampToValueAtTime(0, fin);
+    o.connect(g); g.connect(audio.destination); o.start(inicio); o.stop(fin);
   } catch {}
 }
 
@@ -364,7 +380,7 @@ function jugar() {
       <button class="redondo ok" id="acierto">¡Acertada!</button>
       <button class="enlace" id="deshacer" ${p.turno.aciertos.length ? '' : 'disabled'}>Deshacer la última</button>
     `);
-    let ultimoSeg = null;
+    let ultimoSeg = p.turno.aciertos.length ? Math.ceil(J.restante(p, Date.now()) / 1000) : null;
     const tic = () => {
       const r = J.restante(p, Date.now());
       const seg = Math.ceil(r / 1000);
@@ -376,8 +392,17 @@ function jugar() {
       if (r <= 0) { J.tiempoAgotado(p); ok(); pitido(330, 600); navigator.vibrate?.(400); jugar(); }
     };
     tic();
+    if (p.fase !== 'jugando') return;
     reloj = setInterval(tic, 200);
-    $('#acierto').onclick = () => { J.acertar(p, Date.now()); ok(); navigator.vibrate?.(30); jugar(); };
+    $('#acierto').onclick = () => {
+      const ahora = Date.now();
+      if (J.restante(p, ahora) <= 0) return tic();
+      J.acertar(p, ahora);
+      pitido(1050, 190, 1650);
+      ok();
+      navigator.vibrate?.(30);
+      jugar();
+    };
     $('#deshacer').onclick = () => { J.deshacer(p); ok(); jugar(); };
     return;
   }
