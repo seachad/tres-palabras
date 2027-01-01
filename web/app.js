@@ -231,6 +231,7 @@ function sala(codigo) {
         <button class="btn sec" id="compartir">Compartir enlace</button>
         <button class="btn sec" id="copiar">Copiar</button>
       </div>
+      <p class="suave pequeno">Pulsa ⇄ junto a un nombre para cambiarlo de equipo antes de empezar.</p>
       ${listaGrupos(s, { anfitrion: true })}
       <button class="btn sec ancho" id="anadir">+ Añadir jugador en este móvil</button>
       <div class="ajuste">
@@ -320,6 +321,29 @@ function pitido(frec = 880, ms = 150, final = frec) {
   } catch {}
 }
 
+/**
+ * Anuncia al siguiente presentador con la síntesis de voz del navegador.
+ * Generado por ChatGPT. Owner: Seachad - (FGV).
+ * @param {string} nombre Nombre del jugador que recibe el móvil.
+ * @example
+>>> anunciarTurno('Lucía');
+ */
+function anunciarTurno(nombre) {
+  try {
+    const voz = window.speechSynthesis;
+    const aviso = new SpeechSynthesisUtterance('Turno de ' + nombre);
+    aviso.lang = 'es-ES';
+    const voces = voz.getVoices();
+    const local = voces.find(v => v.localService && v.lang === 'es-ES')
+      ?? voces.find(v => v.localService && v.lang.startsWith('es'));
+    if (local) aviso.voice = local;
+    voz.cancel();
+    voz.speak(aviso);
+  } catch {
+    // El nombre también se muestra en pantalla si el navegador bloquea el audio.
+  }
+}
+
 function marcador(p) {
   const t = J.totales(p);
   return `<div class="marcador"><span class="chip A">A</span><b>${t.A}</b><span>–</span><b>${t.B}</b><span class="chip B">B</span></div>`;
@@ -353,12 +377,15 @@ function jugar() {
       <p>Turno del <span class="chip ${p.grupoTurno}">grupo ${p.grupoTurno}</span></p>
       <p>Pasa el móvil a</p>
       <h1>${esc(quien.nombre)}</h1>
+      ${window.speechSynthesis && window.SpeechSynthesisUtterance ? '<button class="enlace" id="repetir-voz">🔊 Repetir nombre</button>' : ''}
       <p class="suave pequeno">Quedan ${p.mazo.length} palabras en esta ronda · ${p.duracion} s</p>
       <button class="redondo" id="ya">¡Ya!</button>
       <button class="enlace" id="menu">Terminar partida</button>
     `);
-    $('#ya').onclick = () => { pitido(660); J.empezarTurno(p, Date.now()); ok(); jugar(); };
-    $('#menu').onclick = salir;
+    anunciarTurno(quien.nombre);
+    $('#repetir-voz')?.addEventListener('click', () => anunciarTurno(quien.nombre));
+    $('#ya').onclick = () => { window.speechSynthesis?.cancel(); pitido(660); J.empezarTurno(p, Date.now()); ok(); jugar(); };
+    $('#menu').onclick = () => { window.speechSynthesis?.cancel(); salir(); };
     return;
   }
 

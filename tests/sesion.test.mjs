@@ -145,13 +145,14 @@ test('alta, edición, vista pública e inicio usan la cantidad de la sesión', a
     method: 'PATCH', token: jugador.token, body: { palabras: ['uno', 'dos', 'tres'] },
   });
   assert.equal(incorrecta.status, 400);
+  const destino = jugador.jugadores[0].grupo === 'A' ? 'B' : 'A';
   const nuevas = ['uno', 'dos', 'tres', 'cuatro', 'cinco'];
   assert.equal((await pedir(partida, ruta, { method: 'PATCH', token: jugador.token, body: { palabras: nuevas } })).status, 200);
-  assert.equal((await pedir(partida, ruta, { method: 'PATCH', token: creada.tokenAnfitrion, body: { grupo: 'B' } })).status, 200);
+  assert.equal((await pedir(partida, ruta, { method: 'PATCH', token: creada.tokenAnfitrion, body: { grupo: destino } })).status, 200);
 
   const publica = await (await pedir(partida, '/')).json();
   assert.equal(publica.palabrasPorJugador, 5);
-  assert.deepEqual(publica.jugadores, [{ id: jugador.id, nombre: 'Ana', grupo: 'B' }]);
+  assert.deepEqual(publica.jugadores, [{ id: jugador.id, nombre: 'Ana', grupo: destino }]);
   assert.equal(publica.tokenAnfitrion, undefined);
   assert.equal(publica.yo, undefined);
   const propia = await (await pedir(partida, '/', { token: jugador.token })).json();
@@ -164,6 +165,9 @@ test('alta, edición, vista pública e inicio usan la cantidad de la sesión', a
   const iniciada = await inicio.json();
   assert.equal(iniciada.palabrasPorJugador, 5);
   assert.deepEqual(iniciada.jugadores[0].palabras, nuevas);
+  assert.equal(iniciada.jugadores[0].grupo, destino);
+  const tarde = await pedir(partida, ruta, { method: 'PATCH', token: creada.tokenAnfitrion, body: { grupo: entrada.grupo } });
+  assert.equal(tarde.status, 409);
 });
 
 test('las sesiones antiguas siguen exigiendo tres palabras', async () => {
